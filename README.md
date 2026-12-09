@@ -1,26 +1,31 @@
-# 🔬 lookahead-leak-detector — Strategy Look-Ahead Bias X-Ray & Stress Examiner
+# 🔬 Lookahead-leak-detector
 
-Zero-dependency Python library (stdlib only) and interactive browser studio for detecting **look-ahead bias**, **future peeking**, and **signal repainting** in trading strategies — plus built-in realistic backtesting and `+1 bar` execution delay stress testing.
+Zero-dependency Python library for detecting look-ahead bias and signal repainting in trading strategies.
+**Русское описание:** Лёгкая библиотека на чистом Python (0 сторонних зависимостей) и интерактивная браузерная студия для поиска заглядывания в будущее (Look-Ahead Bias) и перерисовки (Repainting), включая бэктест с комиссией и стресс-тест задержки входа.
 
-> **Русское описание:** Лёгкая библиотека на чистом Python (`0 сторонних зависимостей`, только стандартная библиотека `stdlib`) и интерактивная браузерная студия для проверки торговых стратегий на **подглядывание в будущее (`Look-Ahead Bias`)** и **перерисовку сигналов (`Repainting`)** + встроенный честный бэктест с комиссией и стресс-тест задержки входа на `+1 бар`.
+## Что проверяет детектор
+- Поиск сдвигов в будущее (shift(-1)), прямых обращений к [i + 1] и переворота хронологии [::-1].
+- Выявление заполнения назад (bfill()) и глобальных агрегаций по всей выборке вместо скользящего окна.
+- Тест усечения истории candles[:t] для фиксации перерисовки сигналов.
 
----
+## Экзаменатор стратегий
+- Поддержка загрузки собственного `.py`-файла стратегии или редактирования в браузере.
+- Загрузка пользовательских `.csv`-датасетов свечей.
+- Сравнение чистой доходности (Next-Open Net PnL %) и результатов при задержке исполнения на +1 бар.
+## Быстрый старт и локальная веб-студия (RU / EN)
 
-## 🎯 Core Purpose & Bonus Capabilities
+Запустите две команды в терминале:
+git clone https://github.com
+python Lookahead-leak-detector/leak_studio.py
 
-1. **Primary Focus — Look-Ahead Leak Detection (`0–100 Score`):**
-   - **AST Code X-Ray:** Scans Python strategy code for hidden future leaks (`shift(-1)`, `[i + 1]`, reverse slices `[::-1]`, backward fills `bfill()`, and global `max()/min()/mean()` over full series).
-   - **Dynamic History Truncation Test (`candles[:t]`):** Runs your strategy on truncated past slices and verifies whether past signals change when future bars are revealed.
-2. **Bonus Inside — Interactive Strategy Examiner:**
-   - Upload your own `.py` strategy file or edit code live in the browser.
-   - Upload your own `.csv` candlestick dataset (compatible with [`OHLCV-doctor`](https://github.com/RMchel/OHLCV-doctor) clean exports).
-   - Compare **Next-Open Net PnL %** vs **PnL with `+1 Bar Execution Delay`** to catch overfitted strategies immediately.
----
+*Примечание: сервер запускается на http://127.0.0.1:8789, не закрывайте терминал во время работы со студией. Переключатель EN / RU находится в правом верхнем углу.*
 
-## 🚀 Quick Launch — Interactive Web Studio (RU / EN)
+## Использование в Python
 
-Copy and paste these 2 commands into your terminal (PowerShell / Bash):
+import leak_detector as ld
+code = open("my_strategy.py", encoding="utf-8").read()
+exam = ld.run_strategy_exam(code, fee_pct=0.05)
+print("Score:", exam["audit"]["score"], "| Passed:", exam["audit"]["passed"])
 
-```bash
-git clone https://github.com/RMchel/lookahead-leak-detector.git
-python lookahead-leak-detector/leak_studio.py
+## Лицензия
+MIT License
