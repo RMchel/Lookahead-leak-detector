@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Lookahead Leak Detector Studio</title>
+<style>
+body{background:#0b111e;color:#e2e8f0;font-family:system-ui,sans-serif;margin:0;padding:24px}
+.wrap{max-width:1160px;margin:auto}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#131c31;padding:16px;border-radius:12px;border:1px solid #1e293b}
+select,button,label.btn,input{background:#1e293b;color:#f8fafc;border:1px solid #334155;padding:9px 13px;border-radius:8px;font-size:14px;cursor:pointer;display:inline-block}
+input{width:64px;cursor:text;text-align:center}
+button.primary{background:#10b981;color:#022c22;font-weight:700;border:none}
+.banner{margin:16px 0;padding:14px 18px;border-radius:12px;font-size:15px;font-weight:600;border:1px solid #334155;background:#131c31}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+.card{background:#131c31;padding:15px;border-radius:12px;border:1px solid #1e293b}
+.lbl{font-size:12px;color:#94a3b8;text-transform:uppercase}.val{font-size:25px;font-weight:800;margin-top:6px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+textarea{width:100%;height:260px;background:#090e1a;color:#38bdf8;border:1px solid #1e293b;border-radius:12px;padding:12px;font-family:monospace;font-size:13px;box-sizing:border-box;resize:vertical}
+svg{width:100%;height:260px;background:#090e1a;border-radius:12px;border:1px solid #1e293b}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}
+th,td{padding:9px 10px;border-bottom:1px solid #1e293b;text-align:left}
+.badge{padding:3px 8px;border-radius:6px;background:#7f1d1d;color:#fecaca;font-weight:600}
+</style></head><body><div class="wrap">
+<h2 id="tTitle">🔬 Lookahead Leak Detector — Рентген стратегий на подглядывание в будущее</h2>
+<div class="top">
+  <select id="preset" onchange="pickPreset()"></select>
+  <label class="btn" id="btnPy">📂 Загрузить .py <input type="file" accept=".py" style="display:none" onchange="loadPy(this)"></label>
+  <label class="btn" id="btnCsv">📊 Загрузить .csv свечи <input type="file" accept=".csv" style="display:none" onchange="loadCsv(this)"></label>
+  <span style="font-size:13px;color:#94a3b8">Fee %: <input id="fee" value="0.05"></span>
+  <button class="primary" id="btnRun" onclick="runExam()">🚀 Запустить экзамен</button>
+  <button onclick="toggleLang()" style="margin-left:auto">🌐 EN / RU</button>
+</div>
+<div class="banner" id="verdict">⏳ Загрузка эталонных стратегий...</div>
+<div class="grid">
+  <div class="card"><div class="lbl" id="lSc">Индекс чистоты</div><div class="val" id="sc">—</div></div>
+  <div class="card"><div class="lbl" id="lPnl">Чистый PnL (Next Open)</div><div class="val" id="pnl">—</div></div>
+  <div class="card"><div class="lbl" id="lDel">PnL при задержке +1 бар</div><div class="val" id="del">—</div></div>
+  <div class="card"><div class="lbl" id="lWr">WinRate / Сделок</div><div class="val" id="wr">—</div></div>
+</div>
+<div class="cols">
+  <div><div style="font-size:13px;color:#94a3b8;margin-bottom:6px" id="lCode">Код стратегии (generate_signals(candles)):</div><textarea id="code"></textarea></div>
+  <div><div style="font-size:13px;color:#94a3b8;margin-bottom:6px" id="lEq">Кривая капитала (Equity Curve, старт = 100):</div><svg id="chart" viewBox="0 0 600 260"></svg></div>
+</div>
+<table><thead><tr><th id="th1">Где найдено</th><th id="th2">Тип утечки</th><th id="th3">Пояснение и опасность</th></tr></thead><tbody id="tb"></tbody></table>
+</div>
+<script>
+let lang='ru', presets={}, lastRes=null;
+const T={
+  ru:{title:'🔬 Lookahead Leak Detector — Рентген стратегий на подглядывание в будущее',py:'📂 Загрузить .py',csv:'📊 Загрузить .csv свечи',run:'🚀 Запустить экзамен',sc:'Индекс чистоты',pnl:'Чистый PnL (Next Open)',del:'PnL при задержке +1 бар',wr:'WinRate / Сделок',code:'Код стратегии (generate_signals(candles)):',eq:'Кривая капитала (Equity Curve, старт = 100):',th1:'Где найдено',th2:'Тип утечки',th3:'Пояснение и опасность',ok:'✅ Leak Gate пройден (≥ 95): утечек в будущее не найдено, стратегия честная.',bad:'⛔ Leak Gate заблокирован (< 95): обнаружено подглядывание в будущее или перерисовка!'},
+  en:{title:'🔬 Lookahead Leak Detector — Strategy Look-Ahead Bias X-Ray',py:'📂 Upload .py',csv:'📊 Upload .csv Candles',run:'🚀 Run Strategy Exam',sc:'Leak-Free Score',pnl:'Net PnL (Next Open)',del:'PnL with +1 Bar Delay',wr:'WinRate / Trades',code:'Strategy Code (generate_signals(candles)):',eq:'Equity Curve (Start = 100):',th1:'Location',th2:'Leak Type',th3:'Explanation & Impact',ok:'✅ Leak Gate Passed (≥ 95): no look-ahead bias detected, strategy is causal.',bad:'⛔ Leak Gate Blocked (< 95): look-ahead bias or signal repainting detected!'}
+};
+function toggleLang(){ lang=lang==='ru'?'en':'ru'; const t=T[lang]; document.getElementById('tTitle').textContent=t.title; document.getElementById('btnPy').childNodes[0].nodeValue=t.py+' '; document.getElementById('btnCsv').childNodes[0].nodeValue=t.csv+' '; document.getElementById('btnRun').textContent=t.run; document.getElementById('lSc').textContent=t.sc; document.getElementById('lPnl').textContent=t.pnl; document.getElementById('lDel').textContent=t.del; document.getElementById('lWr').textContent=t.wr; document.getElementById('lCode').textContent=t.code; document.getElementById('lEq').textContent=t.eq; document.getElementById('th1').textContent=t.th1; document.getElementById('th2').textContent=t.th2; document.getElementById('th3').textContent=t.th3; if(lastRes) render(lastRes); }
+async function init(){
+  const d=await (await fetch('/api/presets')).json(); presets=d.strategies||{};
+  const sel=document.getElementById('preset'); sel.innerHTML='';
+  Object.keys(presets).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k;sel.appendChild(o);});
+  pickPreset();
+}
+function pickPreset(){ document.getElementById('code').value=presets[document.getElementById('preset').value]||''; runExam(); }
+async function loadPy(inp){ if(!inp.files.length) return; document.getElementById('code').value=await inp.files[0].text(); runExam(); }
+async function loadCsv(inp){ if(!inp.files.length) return; const r=await (await fetch('/api/upload_csv',{method:'POST',body:await inp.files[0].text()})).json(); alert('Loaded bars: '+r.loaded_bars); runExam(); }
+async function runExam(){
+  const code=document.getElementById('code').value, fee=parseFloat(document.getElementById('fee').value)||0.05;
+  const d=await (await fetch('/api/exam',{method:'POST',body:JSON.stringify({code:code,fee_pct:fee})})).json();
+  lastRes=d; render(d);
+}
+function render(d){
+  const t=T[lang], a=d.audit, b=d.backtest, scEl=document.getElementById('sc'), vEl=document.getElementById('verdict');
+  scEl.textContent=a.score+' / 100'; scEl.style.color=a.passed?'#34d399':'#f87171';
+  vEl.style.borderColor=a.passed?'#10b981':'#ef4444'; vEl.textContent=a.passed?t.ok:t.bad;
+  const pEl=document.getElementById('pnl'); pEl.textContent=(b.net_pnl_pct>=0?'+':'')+b.net_pnl_pct+'%'; pEl.style.color=b.net_pnl_pct>=0?'#34d399':'#f87171';
+  const dEl=document.getElementById('del'); dEl.textContent=(d.delayed_pnl_pct>=0?'+':'')+d.delayed_pnl_pct+'%'; dEl.style.color=d.delayed_pnl_pct>=0?'#34d399':'#f87171';
+  document.getElementById('wr').textContent=b.win_rate+'% ('+b.trades+')';
+  drawCurve(b.equity_curve);
+  const tb=document.getElementById('tb'); tb.innerHTML='';
+  a.static_leaks.forEach(x=>{ tb.innerHTML+=`<tr><td>Line #${x.line}</td><td><span class="badge">${x.code}</span></td><td>${x.detail}</td></tr>`; });
+  a.dynamic_leaks.forEach(x=>{ tb.innerHTML+=`<tr><td>Bar #${x.bar}</td><td><span class="badge">${x.code}</span></td><td>${x.detail}</td></tr>`; });
+}
+function drawCurve(pts){
+  const svg=document.getElementById('chart'); svg.innerHTML='';
+  if(!pts||pts.length<2) return;
+  const min=Math.min(...pts), max=Math.max(...pts), span=(max-min)||1;
+  const poly=pts.map((v,i)=>`${(i/(pts.length-1))*580+10},${240-((v-min)/span)*220}`).join(' ');
+  svg.innerHTML=`<polyline fill="none" stroke="#10b981" stroke-width="2.5" points="${poly}"/>`;
+}
+init();
+</script></body></html>
